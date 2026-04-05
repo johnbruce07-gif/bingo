@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Bingo Strip</title>
+
+  <!-- ═══ PWA ═══ -->
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- Android / Chrome -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+  <!-- iOS / Safari -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bingo" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="./icons/icon-152.png" />
+  <link rel="apple-touch-startup-image" href="./icons/icon-512.png" />
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:          #0b0f1a;
+      --card-bg:     #141929;
+      --card-border: #1e2740;
+      --card-dim:    #2a3660;
+      --empty:       #101523;
+      --filled:      #1a2035;
+      --filled-txt:  #c8d4f0;
+      --daubed-bg:   #e63950;
+      --daubed-txt:  #fff;
+      --row-bg:      #c9960a;
+      --row-txt:     #fff8e1;
+      --house-bg:    #1a6644;
+      --house-txt:   #d4fce8;
+      --gold:        #f5c518;
+      --green:       #22c55e;
+      --red:         #e63950;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html { height: 100%; }
+
+    body {
+      background: var(--bg);
+      background-image:
+        radial-gradient(ellipse at 15% 0%,   #0d1f3c 0%, transparent 55%),
+        radial-gradient(ellipse at 85% 100%, #0d1f2a 0%, transparent 55%);
+      font-family: 'DM Sans', sans-serif;
+      overscroll-behavior: none;
+      color: var(--filled-txt);
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* ══════════════ FIT MODE (body.fit) ══════════════ */
+    body.fit {
+      overflow: hidden;
+      height: 100dvh;
+    }
+
+    /* ─── Header ─── */
+    header {
+      flex-shrink: 0;
+      z-index: 50;
+      background: rgba(11,15,26,0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+
+    .h-full {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      gap: 10px;
+    }
+    .logo {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.5rem;
+      color: var(--gold);
+      letter-spacing: 2px;
+      text-shadow: 0 0 18px rgba(245,197,24,0.35);
+      line-height: 1;
+    }
+    .strip-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #4a5778;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+    .h-btns { display: flex; gap: 7px; flex-shrink: 0; }
+
+    .btn {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.8rem;
+      letter-spacing: 0.5px;
+      border: none;
+      border-radius: 40px;
+      padding: 7px 15px;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .btn:active { transform: scale(0.91); filter: brightness(0.82); }
+    .btn-fit   { background: #22305a; color: #7c90c0; }
+    .btn-reset { background: #1a2340; color: #7888a8; }
+    .btn-new   { background: var(--gold); color: #0b0f1a; }
+
+    /* Fit-mode handle — hidden normally */
+    .h-handle {
+      display: none;
+      height: 26px;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .handle-pip {
+      width: 34px; height: 3px;
+      border-radius: 2px;
+      background: rgba(245,197,24,0.3);
+    }
+    .handle-hint {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.48rem;
+      letter-spacing: 1.5px;
+      color: rgba(245,197,24,0.25);
+      text-transform: uppercase;
+    }
+
+    body.fit header { border-bottom-color: rgba(245,197,24,0.1); }
+    body.fit .h-full    { display: none; }
+    body.fit .options-row { display: none; }
+    body.fit .h-handle  { display: flex; }
+
+    /* ─── Game options row ─── */
+    .options-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 14px 10px;
+      flex-wrap: wrap;
+    }
+    .options-label {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #3a4870;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .opt-chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #0f1626;
+      border: 1.5px solid #1e2a48;
+      border-radius: 30px;
+      padding: 4px 11px 4px 7px;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: border-color 0.18s, background 0.18s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .opt-chip input[type=checkbox] { display: none; }
+    .opt-chip .chip-box {
+      width: 14px; height: 14px;
+      border-radius: 4px;
+      border: 1.5px solid #2a3a60;
+      background: #0a0e1a;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s, border-color 0.15s;
+      font-size: 0.6rem;
+      color: transparent;
+    }
+    .opt-chip .chip-txt {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.72rem;
+      letter-spacing: 0.5px;
+      color: #3a4870;
+      transition: color 0.18s;
+      white-space: nowrap;
+    }
+    /* checked states per mode */
+    .opt-chip.checked-1    { border-color: var(--row-bg);    background: rgba(201,150,10,0.1); }
+    .opt-chip.checked-1 .chip-box  { background: var(--row-bg); border-color: var(--row-bg); color: #fff; }
+    .opt-chip.checked-1 .chip-txt  { color: #e8b020; }
+
+    .opt-chip.checked-2    { border-color: #d97706;          background: rgba(217,119,6,0.1); }
+    .opt-chip.checked-2 .chip-box  { background: #d97706; border-color: #d97706; color: #fff; }
+    .opt-chip.checked-2 .chip-txt  { color: #d97706; }
+
+    .opt-chip.checked-house { border-color: var(--green);   background: rgba(34,197,94,0.1); }
+    .opt-chip.checked-house .chip-box { background: var(--green); border-color: var(--green); color: #fff; }
+    .opt-chip.checked-house .chip-txt { color: var(--green); }
+
+    /* ─── Strip ─── */
+    .strip {
+      padding: 8px 8px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    body.fit .strip {
+      flex: 1;
+      overflow: hidden;
+      padding: 4px 6px;
+      gap: 3px;
+      min-height: 0;
+    }
+
+    /* ─── Card ─── */
+    .bingo-card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--card-border);
+      border-radius: 9px;
+      overflow: hidden;
+      transition: border-color 0.35s, box-shadow 0.35s;
+      display: flex;
+    }
+    .bingo-card.house {
+      border-color: var(--green);
+      box-shadow: 0 0 18px rgba(34,197,94,0.22);
+    }
+    body.fit .bingo-card {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .card-body {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ─── Side label (rotated card number) ─── */
+    .side-label {
+      flex-shrink: 0;
+      width: 20px;
+      background: rgba(0,0,0,0.3);
+      border-right: 1px solid var(--card-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 4px 0;
+    }
+    .card-num {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.58rem;
+      letter-spacing: 1.5px;
+      color: #3a4870;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      text-transform: uppercase;
+      white-space: nowrap;
+      transition: color 0.3s;
+    }
+    .bingo-card.house .card-num { color: #22c55e; }
+
+    .win-pip {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: transparent;
+      flex-shrink: 0;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .bingo-card.house .win-pip {
+      background: var(--green);
+      box-shadow: 0 0 5px rgba(34,197,94,0.7);
+    }
+
+    body.fit .side-label { width: 17px; }
+    body.fit .card-num   { font-size: 0.48rem; }
+
+    /* ─── Card right (progress + grid) ─── */
+    .card-right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    /* Progress bar */
+    .prog-bar {
+      height: 3px;
+      background: #07090f;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    body.fit .prog-bar { height: 2px; }
+    .prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--red), var(--gold));
+      width: 0%;
+      transition: width 0.28s ease;
+    }
+
+    /* ─── Grid ─── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 2px;
+      padding: 4px;
+      background: #07090f;
+      flex: 1;
+      min-height: 0;
+    }
+    body.fit .grid {
+      gap: 1.5px;
+      padding: 2px;
+      grid-template-rows: repeat(3, 1fr);
+    }
+
+    /* ─── Cell ─── */
+    .cell {
+      aspect-ratio: 1;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1rem, 4vw, 1.5rem);
+      line-height: 1;
+      transition: background 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body.fit .cell {
+      aspect-ratio: unset;
+      font-size: min(3.8vw, calc((100dvh - 30px) / 22));
+    }
+
+    .cell.empty  { background: var(--empty); }
+    .cell.filled {
+      background: var(--filled);
+      color: var(--filled-txt);
+      cursor: pointer;
+    }
+    .cell.filled:active { transform: scale(0.78); }
+    .cell.daubed {
+      background: var(--daubed-bg);
+      color: var(--daubed-txt);
+      transform: scale(0.88);
+      box-shadow: 0 0 7px rgba(230,57,80,0.5);
+    }
+    .cell.row-win {
+      background: var(--row-bg) !important;
+      color: var(--row-txt) !important;
+      transform: scale(0.91) !important;
+      box-shadow: 0 0 5px rgba(201,150,10,0.45) !important;
+    }
+    .cell.house-win {
+      background: var(--house-bg) !important;
+      color: var(--house-txt) !important;
+      transform: scale(0.91) !important;
+      box-shadow: 0 0 5px rgba(26,102,68,0.5) !important;
+    }
+
+    /* Row flash */
+    @keyframes rowFlash {
+      0%  { filter: brightness(1); }
+      25% { filter: brightness(2.3); }
+      55% { filter: brightness(1); }
+      75% { filter: brightness(1.9); }
+      100%{ filter: brightness(1); }
+    }
+    .row-flash { animation: rowFlash 0.52s ease; }
+
+    /* ─── Toast ─── */
+    .toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      opacity: 0;
+      pointer-events: none;
+      background: var(--gold);
+      color: #0b0f1a;
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.15rem;
+      letter-spacing: 2px;
+      padding: 10px 26px;
+      border-radius: 50px;
+      box-shadow: 0 5px 22px rgba(245,197,24,0.5);
+      white-space: nowrap;
+      z-index: 200;
+      transition: opacity 0.22s, transform 0.22s;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ─── Full House Overlay ─── */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(7,10,20,0.86);
+      backdrop-filter: blur(7px);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .overlay.show { display: flex; }
+    .fh-emoji { font-size: 3rem; animation: fhBounce 0.65s infinite alternate; }
+    @keyframes fhBounce {
+      from { transform: scale(1) translateY(0); }
+      to   { transform: scale(1.1) translateY(-7px); }
+    }
+    .fh-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2.5rem;
+      color: var(--gold);
+      letter-spacing: 4px;
+      text-shadow: 0 0 36px rgba(245,197,24,0.6);
+      text-align: center;
+    }
+    .fh-card {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1rem;
+      color: var(--green);
+      letter-spacing: 1px;
+    }
+    .fh-sub {
+      font-weight: 700;
+      font-size: 0.78rem;
+      letter-spacing: 2px;
+      color: #4a6080;
+      text-transform: uppercase;
+    }
+    .fh-dismiss {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.95rem;
+      background: white;
+      color: #0b0f1a;
+      border: none;
+      border-radius: 40px;
+      padding: 11px 30px;
+      cursor: pointer;
+      margin-top: 4px;
+      touch-action: manipulation;
+    }
+    .fh-dismiss:active { transform: scale(0.93); }
+
+    /* ─── Confetti ─── */
+    .particle {
+      position: fixed;
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 400;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(800deg); opacity: 0; }
+    }
+    /* ─── Install Banner ─── */
+    #installBanner {
+      display: none;
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 500;
+      background: #0f1829;
+      border-top: 1px solid rgba(245,197,24,0.3);
+      padding: 12px 16px;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 -8px 30px rgba(0,0,0,0.5);
+    }
+    #installBanner .ib-icon {
+      width: 44px; height: 44px;
+      border-radius: 10px;
+      background: #0b0f1a;
+      border: 1.5px solid rgba(245,197,24,0.3);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.6rem;
+      flex-shrink: 0;
+    }
+    #installBanner .ib-text {
+      flex: 1;
+      min-width: 0;
+    }
+    #installBanner .ib-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.88rem;
+      color: var(--gold);
+      letter-spacing: 0.5px;
+    }
+    #installBanner .ib-sub {
+      font-size: 0.7rem;
+      color: #4a5778;
+      margin-top: 1px;
+    }
+    #installBanner .ib-btn {
+      font-family: 'Fredoka One', cursive;
+      font-size: 0.82rem;
+      border: none;
+      border-radius: 30px;
+      padding: 8px 16px;
+      cursor: pointer;
+      touch-action: manipulation;
+      flex-shrink: 0;
+    }
+    .ib-install { background: var(--gold); color: #0b0f1a; }
+    .ib-dismiss { background: transparent; color: #3a4870; font-size: 1.1rem; padding: 6px 10px; }
+  </style>
+</head>
+<body id="body">
+
+  <header id="header">
+    <div class="h-full">
+      <div>
+        <div class="logo">🎱 BINGO</div>
+        <div class="strip-badge">Full Strip · 1–90</div>
+      </div>
+      <div class="h-btns">
+        <button class="btn btn-fit"   id="fitBtn"  onclick="toggleFit()">⊞ Fit</button>
+        <button class="btn btn-reset" onclick="resetStrip()">Reset</button>
+        <button class="btn btn-new"   onclick="newStrip()">New Strip</button>
+      </div>
+    </div>
+    <div class="options-row">
+      <span class="options-label">Game:</span>
+      <label class="opt-chip checked-1" id="chip1" onclick="toggleMode('mode1')">
+        <input type="checkbox" id="mode1" checked />
+        <span class="chip-box">✓</span>
+        <span class="chip-txt">1 Line</span>
+      </label>
+      <label class="opt-chip" id="chip2" onclick="toggleMode('mode2')">
+        <input type="checkbox" id="mode2" />
+        <span class="chip-box"></span>
+        <span class="chip-txt">2 Lines</span>
+      </label>
+      <label class="opt-chip" id="chipHouse" onclick="toggleMode('modeHouse')">
+        <input type="checkbox" id="modeHouse" />
+        <span class="chip-box"></span>
+        <span class="chip-txt">Full House</span>
+      </label>
+    </div>
+    <div class="h-handle" onclick="toggleFit()">
+      <div class="handle-pip"></div>
+      <div class="handle-hint">tap to expand</div>
+    </div>
+  </header>
+
+  <div class="strip" id="strip"></div>
+
+  <div class="toast"   id="toast"></div>
+
+  <div class="overlay" id="overlay">
+    <div class="fh-emoji">🏆</div>
+    <div class="fh-title">FULL HOUSE!</div>
+    <div class="fh-card" id="fhCardLabel"></div>
+    <div class="fh-sub">All 15 numbers matched</div>
+    <button class="fh-dismiss" onclick="dismissOverlay()">Keep Playing</button>
+  </div>
+
+<script>
+/* ═══════════════════════════════
+   Strip generation
+═══════════════════════════════ */
+const COL_RANGES = [[1,9],[10,19],[20,29],[30,39],[40,49],[50,59],[60,69],[70,79],[80,90]];
+const COL_TOTALS = [9,10,10,10,10,10,10,10,11];
+
+function shuffle(a) {
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function range(lo,hi){const a=[];for(let i=lo;i<=hi;i++)a.push(i);return a;}
+
+function assignRows(counts) {
+  for(let attempt=0;attempt<400;attempt++){
+    const rc=[0,0,0], ca=Array.from({length:9},()=>[]);
+    const ord=shuffle([...Array(9).keys()]); let ok=true;
+    for(const c of ord){
+      const n=counts[c];
+      if(n===1){
+        const avail=[0,1,2].filter(r=>rc[r]<5);
+        if(!avail.length){ok=false;break;}
+        const r=avail[Math.floor(Math.random()*avail.length)];
+        ca[c].push(r);rc[r]++;
+      } else {
+        const avail=shuffle([0,1,2].filter(r=>rc[r]<5));
+        if(avail.length<2){ok=false;break;}
+        ca[c].push(avail[0],avail[1]);rc[avail[0]]++;rc[avail[1]]++;
+      }
+    }
+    if(ok&&rc.every(v=>v===5)){
+      const grid=Array.from({length:3},()=>Array(9).fill(false));
+      for(let c=0;c<9;c++)ca[c].forEach(r=>{grid[r][c]=true;});
+      return grid;
+    }
+  }
+  return null;
+}
+
+function generateStrip(){
+  while(true){
+    const dist=COL_TOTALS.map(total=>{
+      const arr=Array(6).fill(0);let rem=total;
+      const ord=shuffle([0,1,2,3,4,5]);
+      for(let i=0;i<6&&rem>0;i++){arr[ord[i]]++;rem--;}
+      shuffle(ord);
+      for(let i=0;i<6&&rem>0;i++){if(arr[ord[i]]<2){arr[ord[i]]++;rem--;}}
+      return arr;
+    });
+    const totals=Array(6).fill(0);
+    for(let c=0;c<9;c++)for(let t=0;t<6;t++)totals[t]+=dist[c][t];
+    if(!totals.every(v=>v===15))continue;
+    const patterns=[];let bad=false;
+    for(let t=0;t<6;t++){
+      const p=assignRows(dist.map(d=>d[t]));
+      if(!p){bad=true;break;}
+      patterns.push(p);
+    }
+    if(bad)continue;
+    const tickets=patterns.map(()=>Array.from({length:3},()=>Array(9).fill(null)));
+    for(let c=0;c<9;c++){
+      const[lo,hi]=COL_RANGES[c];
+      const nums=shuffle(range(lo,hi));let idx=0;
+      for(let t=0;t<6;t++){
+        const rows=[0,1,2].filter(r=>patterns[t][r][c]).sort((a,b)=>a-b);
+        const vals=nums.slice(idx,idx+rows.length).sort((a,b)=>a-b);
+        idx+=rows.length;
+        rows.forEach((r,i)=>{tickets[t][r][c]=vals[i];});
+      }
+    }
+    return tickets;
+  }
+}
+
+/* ═══════════════════════════════
+   State
+═══════════════════════════════ */
+let strip    = [];
+let daubed   = new Set();
+let rowWins  = new Set();
+let cardWins = new Set();
+let toastTmr = null;
+let fitMode  = false;
+
+/* ═══════════════════════════════
+   Game modes
+═══════════════════════════════ */
+// Returns current mode flags from checkboxes
+function modes() {
+  return {
+    line1:  document.getElementById('mode1').checked,
+    line2:  document.getElementById('mode2').checked,
+    house:  document.getElementById('modeHouse').checked,
+  };
+}
+
+function toggleMode(id) {
+  const cb = document.getElementById(id);
+  const m  = modes();
+  // Count how many are currently on
+  const onCount = [m.line1, m.line2, m.house].filter(Boolean).length;
+  // If this one is the last checked one, block unchecking
+  if (cb.checked && onCount === 1) return;
+  cb.checked = !cb.checked;
+  // Sync chip visual
+  const chipMap = { mode1:'chip1', mode2:'chip2', modeHouse:'chipHouse' };
+  const classMap = { mode1:'checked-1', mode2:'checked-2', modeHouse:'checked-house' };
+  const chip = document.getElementById(chipMap[id]);
+  const box  = chip.querySelector('.chip-box');
+  if (cb.checked) {
+    chip.classList.add(classMap[id]);
+    box.textContent = '✓';
+  } else {
+    chip.classList.remove(classMap[id]);
+    box.textContent = '';
+  }
+  // Re-evaluate wins with new modes (may need to clear visuals)
+  reEvaluateWins();
+  render();
+}
+
+// Re-check all wins against current modes; purge ones that no longer qualify
+function reEvaluateWins() {
+  const m = modes();
+  // Clear row wins for lines whose mode is now off
+  for (const key of [...rowWins]) {
+    const winIdx = getRowWinIndex(key); // 1-based position this row was won
+    if (winIdx === 1 && !m.line1) rowWins.delete(key);
+    if (winIdx === 2 && !m.line2) rowWins.delete(key);
+  }
+  // Clear card wins if house mode turned off
+  if (!m.house) cardWins.clear();
+}
+
+// Given a rowWin key "t-r", return what position (1,2,3…) it holds
+// We need a stable ordering — use insertion order from rowWins set
+// Instead, we'll track win order in a separate array
+function getRowWinIndex(key) {
+  // rowWinOrder is maintained in checkRow; fall back to position in set
+  const arr = [...rowWins];
+  return arr.indexOf(key) + 1;
+}
+
+/* ═══════════════════════════════
+   Render
+═══════════════════════════════ */
+function render() {
+  const container = document.getElementById('strip');
+  container.innerHTML = '';
+
+  strip.forEach((ticket, t) => {
+    const isHouse = cardWins.has(t);
+
+    const card = document.createElement('div');
+    card.className = 'bingo-card' + (isHouse ? ' house' : '');
+    card.id = `card-${t}`;
+
+    const body = document.createElement('div');
+    body.className = 'card-body';
+
+    // Side label
+    const side = document.createElement('div');
+    side.className = 'side-label';
+    side.innerHTML = `<span class="card-num">Card&nbsp;${t+1}</span><span class="win-pip"></span>`;
+    body.appendChild(side);
+
+    // Right column
+    const right = document.createElement('div');
+    right.className = 'card-right';
+
+    const progBar = document.createElement('div');
+    progBar.className = 'prog-bar';
+    progBar.innerHTML = `<div class="prog-fill" id="prog-${t}"></div>`;
+    right.appendChild(progBar);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+
+    for(let r=0;r<3;r++){
+      for(let c=0;c<9;c++){
+        const val=ticket[r][c];
+        const el=document.createElement('div');
+        const key=`${t}-${r}-${c}`;
+        if(val===null){
+          el.className='cell empty';
+        } else {
+          const isDaubed=daubed.has(key);
+          const isRowW=rowWins.has(`${t}-${r}`);
+          const m=modes();
+          const rowWinPos = isRowW ? getRowWinIndex(`${t}-${r}`) : 0;
+          // Highlight: pos 1 if either line mode is on; pos 2 only if 2-lines mode on; pos 3+ never
+          const rowWinActive = isRowW && (
+            (rowWinPos === 1 && (m.line1 || m.line2)) ||
+            (rowWinPos === 2 && m.line2)
+          );
+          let cls='cell filled';
+          if(isHouse && m.house)  cls+=' house-win';
+          else if(rowWinActive)   cls+=' row-win';
+          else if(isDaubed)       cls+=' daubed';
+          el.className=cls;
+          el.textContent=val;
+          el.dataset.t=t; el.dataset.r=r; el.dataset.c=c;
+          el.addEventListener('click', onTap);
+        }
+        grid.appendChild(el);
+      }
+    }
+    right.appendChild(grid);
+    body.appendChild(right);
+    card.appendChild(body);
+    container.appendChild(card);
+  });
+
+  // Progress bars
+  strip.forEach((ticket,t)=>{
+    let filled=0,dCount=0;
+    for(let r=0;r<3;r++)for(let c=0;c<9;c++){
+      if(ticket[r][c]!==null){
+        filled++;
+        if(daubed.has(`${t}-${r}-${c}`))dCount++;
+      }
+    }
+    const bar=document.getElementById(`prog-${t}`);
+    if(bar) bar.style.width=(filled?(dCount/filled*100):0)+'%';
+  });
+}
+
+/* ═══════════════════════════════
+   Interaction
+═══════════════════════════════ */
+function onTap(e){
+  const el=e.currentTarget;
+  const t=+el.dataset.t, r=+el.dataset.r, c=+el.dataset.c;
+  const key=`${t}-${r}-${c}`;
+  if(daubed.has(key)) daubed.delete(key); else daubed.add(key);
+  checkRow(t,r);
+  checkCard(t);
+  render();
+  // Flash row if it's a win and the relevant mode is on
+  if(rowWins.has(`${t}-${r}`)){
+    const pos=getRowWinIndex(`${t}-${r}`);
+    const m=modes();
+    const active=(pos===1&&(m.line1||m.line2))||(pos===2&&m.line2);
+    if(active) flashRow(t,r);
+  }
+}
+
+function flashRow(t,r){
+  for(let c=0;c<9;c++){
+    if(strip[t][r][c]!==null){
+      const els=document.querySelectorAll(`.cell[data-t="${t}"][data-r="${r}"][data-c="${c}"]`);
+      els.forEach(el=>{el.classList.remove('row-flash');void el.offsetWidth;el.classList.add('row-flash');});
+    }
+  }
+}
+
+function checkRow(t,r){
+  const key=`${t}-${r}`;
+  const won=[0,1,2,3,4,5,6,7,8].every(c=>strip[t][r][c]===null||daubed.has(`${t}-${r}-${c}`));
+  if(won&&!rowWins.has(key)){
+    rowWins.add(key);
+    const n=rowWins.size;
+    const m=modes();
+    if(n===1 && (m.line1||m.line2)) showToast('🎉 ONE LINE!');
+    else if(n===2 && m.line2)       showToast('🎉 TWO LINES!');
+  } else if(!won&&rowWins.has(key)){
+    rowWins.delete(key);
+  }
+}
+
+function checkCard(t){
+  const won=strip[t].every((row,r)=>row.every((v,c)=>v===null||daubed.has(`${t}-${r}-${c}`)));
+  const m=modes();
+  if(won&&!cardWins.has(t)){
+    cardWins.add(t);
+    if(m.house){
+      fireConfetti();
+      document.getElementById('fhCardLabel').textContent=`Card ${t+1} Complete`;
+      setTimeout(()=>document.getElementById('overlay').classList.add('show'),350);
+    }
+  } else if(!won&&cardWins.has(t)){
+    cardWins.delete(t);
+  }
+}
+
+/* ═══════════════════════════════
+   Toast
+═══════════════════════════════ */
+function showToast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  if(toastTmr)clearTimeout(toastTmr);
+  toastTmr=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+/* ═══════════════════════════════
+   Confetti
+═══════════════════════════════ */
+function fireConfetti(){
+  const colors=['#f5c518','#e63950','#22c55e','#60a5fa','#f97316','#c084fc'];
+  for(let i=0;i<55;i++){
+    const p=document.createElement('div');
+    p.className='particle';
+    p.style.cssText=`left:${Math.random()*100}vw;top:-10px;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      width:${5+Math.random()*7}px;height:${5+Math.random()*7}px;
+      animation-duration:${1.4+Math.random()*1.4}s;
+      animation-delay:${Math.random()*0.5}s;opacity:1;`;
+    document.body.appendChild(p);
+    p.addEventListener('animationend',()=>p.remove());
+  }
+}
+
+/* ═══════════════════════════════
+   Fit toggle
+═══════════════════════════════ */
+function toggleFit(){
+  fitMode=!fitMode;
+  document.body.classList.toggle('fit',fitMode);
+  const btn=document.getElementById('fitBtn');
+  if(btn) btn.textContent=fitMode?'⊠ Exit':'⊞ Fit';
+}
+
+/* ═══════════════════════════════
+   Controls
+═══════════════════════════════ */
+function dismissOverlay(){
+  document.getElementById('overlay').classList.remove('show');
+}
+function newStrip(){
+  strip=generateStrip();
+  daubed=new Set(); rowWins=new Set(); cardWins=new Set();
+  document.getElementById('overlay').classList.remove('show');
+  render();
+}
+function resetStrip(){
+  daubed=new Set(); rowWins=new Set(); cardWins=new Set();
+  document.getElementById('overlay').classList.remove('show');
+  render();
+}
+
+/* ═══════════════════════════════
+   Init
+═══════════════════════════════ */
+newStrip();
+
+/* ═══════════════════════════════
+   PWA — Service Worker + Install
+═══════════════════════════════ */
+let deferredInstallPrompt = null;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('SW registered, scope:', reg.scope))
+      .catch(err => console.warn('SW registration failed:', err));
+  });
+}
+
+// Capture the browser's install prompt so we can trigger it ourselves
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  // Show our custom install banner
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.style.display = 'flex';
+});
+
+// Hide install banner once installed
+window.addEventListener('appinstalled', () => {
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.style.display = 'none';
+  deferredInstallPrompt = null;
+});
+
+function triggerInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  deferredInstallPrompt.userChoice.then(() => {
+    deferredInstallPrompt = null;
+    const banner = document.getElementById('installBanner');
+    if (banner) banner.style.display = 'none';
+  });
+}
+
+function dismissInstall() {
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.style.display = 'none';
+}
+</script>
+  <!-- Install to home screen banner (shown automatically by browser when PWA criteria met) -->
+  <div id="installBanner">
+    <div class="ib-icon">🎱</div>
+    <div class="ib-text">
+      <div class="ib-title">Add Bingo to Home Screen</div>
+      <div class="ib-sub">Plays offline · No browser chrome</div>
+    </div>
+    <button class="ib-btn ib-install" onclick="triggerInstall()">Install</button>
+    <button class="ib-btn ib-dismiss" onclick="dismissInstall()">✕</button>
+  </div>
+
+</body>
+</html>
